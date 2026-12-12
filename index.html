@@ -251,7 +251,7 @@ $('wheel').addEventListener('touchmove', e => e.preventDefault(), { passive: fal
 let connText = 'Not connected';
 function status(t) {
   if (t) connText = t;
-  const m = mode === 1 ? 'Party mode - ' : mode === 2 ? 'Fading in - ' : mode === 3 ? 'Fading out - ' : '';
+  const m = mode === 1 ? 'Party mode - ' : mode === 2 ? 'Fading - ' : mode === 3 ? 'Fading out - ' : '';
   $('status').textContent = connected() ? m + connText : connText;
 }
 function connected() { return !!(device && device.gatt.connected && ch.level); }
@@ -410,9 +410,10 @@ $('presets').onclick = e => {
     sendCmd(turnOn ? 8 : 7); buzz(true); render(); status();
     return;
   }
+  // The chandelier glides there in 1 s and the dial follows along
   const i = +b.dataset.v;
-  bright = PRESETS[i]; knobAng = bright / UPD; mode = 0;
-  lastTouch = performance.now(); dirty = false;
+  mode = PRESETS[i] === 0 ? 3 : 2; dirty = false;
+  lastTouch = -1e9;
   sendCmd(i); buzz(false); render(); status();
 };
 $('disco').onclick = () => { buzz(false); sendCmd(mode === 1 ? 6 : 5); };
