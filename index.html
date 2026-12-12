@@ -264,7 +264,18 @@ function setConnUi() {
 // Web Bluetooth allows one operation at a time, so every write goes through this queue.
 let queue = Promise.resolve();
 function op(fn) { queue = queue.then(fn).catch(e => console.warn(e)); return queue; }
-function sendCmd(b) { if (connected()) op(() => ch.cmd.writeValueWithoutResponse(new Uint8Array([b]))); }
+// Commands are sent with a reply from the chandelier, so the page knows they arrived.
+// If the link drops before that, the last command is sent again after reconnecting
+// (all of them are safe to repeat, except restart, which is never repeated).
+let pendingCmd = null;
+function sendCmd(b) {
+  pendingCmd = b === 11 ? null : { b, t: Date.now() };
+  if (!connected()) return;
+  op(async () => {
+    await ch.cmd.writeValue(new Uint8Array([b]));
+    if (pendingCmd && pendingCmd.b === b) pendingCmd = null;
+  });
+}
 function sendLevel(v) {
   const dv = new DataView(new ArrayBuffer(2)); dv.setUint16(0, v, true);
   return op(() => ch.level.writeValueWithoutResponse(dv));
@@ -274,12 +285,25 @@ function onLevel(e) {
   const v = e.target.value.getUint16(0, true);
   const busy = dragging || performance.now() - lastTouch < 500;
   if (busy && mode !== 1) return;   // don't fight your finger with old values
-  bright = v; knobAng = bright / UPD; render();
+  if (mode !== 0) tweenTo(v);       // fades / party: updates come every 1/4 s, so glide between them
+  else { bright = v; knobAng = bright / UPD; render(); }
+}
+// Smoothly move the dial to a new value (display only, nothing is sent)
+let twFrom = 0, twTo = 0, twT0 = 0, twOn = false;
+function tweenTo(v) {
+  twFrom = bright; twTo = v; twT0 = performance.now();
+  if (!twOn) { twOn = true; requestAnimationFrame(twStep); }
+}
+function twStep(now) {
+  if (dragging || performance.now() - lastTouch < 500) { twOn = false; return; }  // your finger wins
+  const k = Math.min(1, (now - twT0) / 260);
+  bright = twFrom + (twTo - twFrom) * k; knobAng = bright / UPD; render();
+  if (k < 1) requestAnimationFrame(twStep); else twOn = false;
 }
 function onMode(e) { mode = e.target.value.getUint8(0); render(); status(); }
 
 async function setup(dev) {
-  device = dev;
+  device = dev; dirty = false;
   if (!device._hooked) {
     device.addEventListener('gattserverdisconnected', onDisconnect);
     device._hooked = true;
@@ -300,6 +324,9 @@ async function setup(dev) {
   ch.mode.addEventListener('characteristicvaluechanged', onMode);
   await ch.level.startNotifications();
   await ch.mode.startNotifications();
+  // A command that may not have arrived before the link dropped: send it again (if recent)
+  if (pendingCmd && Date.now() - pendingCmd.t < 30000) setTimeout(() => sendCmd(pendingCmd.b), 0);
+  else pendingCmd = null;
   knobAng = bright / UPD; retry = 0; wantConnected = true;
   document.body.classList.remove('busy');
   status('Connected'); setConnUi(); buzz(false);
@@ -320,7 +347,8 @@ async function connectNew() {
 }
 
 function onDisconnect() {
-  ch = {}; setConnUi();
+  ch = {}; dirty = false;          // never send an old dial value after reconnecting
+  setConnUi();
   if (!wantConnected) { status('Disconnected'); return; }
   const wait = Math.min(1000 * 2 ** retry, 15000); retry++;
   status('Lost connection, retrying...');
