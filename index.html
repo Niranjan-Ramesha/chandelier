@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0e0f12">
+<title>Chandelier</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0e0f12;color:#e8e6e1;overscroll-behavior:none;
+  font-family:system-ui,-apple-system,sans-serif;user-select:none;-webkit-user-select:none}
+body{display:flex;flex-direction:column;align-items:center;gap:20px;padding:24px 16px;min-height:100vh}
+input[type=range]{width:140px;accent-color:#ffb547}
+input[type=checkbox]{width:22px;height:22px;accent-color:#ffb547}
+.label{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#7d808a;margin-bottom:-12px;width:100%;max-width:360px}
+#wheel{width:min(82vw,320px);height:min(82vw,320px);touch-action:none;cursor:grab;transition:opacity .3s}
+body:not(.conn) #wheel{opacity:.45}
+.row{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:360px;font-size:15px}
+#status{font-size:12px;color:#7d808a;text-align:center;max-width:360px;line-height:1.5}
+#iosHap{position:fixed;left:0;top:0;opacity:0;pointer-events:none}
+.top{display:flex;gap:10px;width:100%;max-width:360px}
+.title{flex:1;display:flex;align-items:center;gap:10px;background:#17191e;border-radius:14px;padding:0 16px;font-size:16px;min-height:50px}
+.led{width:9px;height:9px;border-radius:50%;background:#4a4d55;flex:none;transition:all .2s}
+body.conn .led{background:#5fd38a;box-shadow:0 0 8px #5fd38a}
+body.busy .led{background:#ffb547;box-shadow:0 0 8px #ffb547}
+.iconBtn{width:50px;flex:none;border:0;border-radius:14px;background:#17191e;color:#9a9da6;
+  display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.pill{border:1px solid #2a2d35;background:#17191e;color:#9a9da6;font:inherit;font-size:15px;
+  padding:12px 26px;border-radius:999px;cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:10px}
+.pill:focus-visible,.iconBtn:focus-visible,.presets button:focus-visible{outline:2px solid #ffb547;outline-offset:2px}
+#connect{color:#1a1205;background:#ffb547;border-color:#ffb547}
+body.conn #connect{display:none}
+body:not(.conn) .needConn{display:none}
+.discoBtn.on{color:#1a1205;background:#ff4fd8;border-color:#ff4fd8;
+  box-shadow:0 0 18px rgba(255,79,216,.65),0 0 42px rgba(255,79,216,.35)}
+.presets{display:flex;gap:8px;width:100%;max-width:360px}
+.presets button{flex:1;border:0;background:#17191e;color:#9a9da6;font:inherit;font-size:14px;padding:12px 0;border-radius:12px;cursor:pointer}
+.presets button:active{background:#2a2d35;color:#e8e6e1}
+/* settings bottom sheet */
+#sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .2s}
+#sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:420px;background:#17191e;
+  border-radius:20px 20px 0 0;padding:18px 20px 34px;display:flex;flex-direction:column;align-items:center;gap:20px;
+  transform:translateY(105%);transition:transform .25s ease;max-height:90vh;overflow-y:auto}
+body.open #sheetBg{opacity:1;pointer-events:auto}
+body.open #sheet{transform:none}
+.sheetHead{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:360px;font-size:17px}
+#close{width:40px;height:40px;background:#0e0f12}
+.hint{font-size:12px;line-height:1.45;color:#c9a46a;width:100%;max-width:360px}
+.hint:empty{display:none}
+.divider{width:100%;max-width:360px;height:1px;background:#2a2d35}
+.wide{width:100%;max-width:360px;justify-content:center;background:#0e0f12}
+.danger{color:#ff7a7a}
+#confirm{display:none;width:100%;max-width:360px;gap:8px}
+#confirm.show{display:flex}
+#confirm button{flex:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+
+<div class="top">
+  <div class="title"><span class="led"></span><span>Chandelier</span></div>
+  <button class="iconBtn" id="gear" aria-label="Settings">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  </button>
+</div>
+
+<svg id="wheel" viewBox="-18 -18 336 336">
+  <defs>
+    <filter id="bloom" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur in="SourceGraphic" stdDeviation="9"/></filter>
+    <filter id="halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="3"/></filter>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f5f6f8"/><stop offset=".42" stop-color="#bfc3c9"/>
+      <stop offset=".55" stop-color="#d6d9dd"/><stop offset="1" stop-color="#80848c"/>
+    </linearGradient>
+    <linearGradient id="silverRev" x1="1" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#eef0f2"/><stop offset="1" stop-color="#7a7e86"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx=".32" cy=".28" r=".75">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".65"/>
+    </filter>
+  </defs>
+  <circle cx="150" cy="150" r="140" fill="none" stroke="#1a1b20" stroke-width="10"/>
+  <circle id="arcBloom" class="arcL" cx="150" cy="150" r="140" fill="none" stroke="#ffb547" stroke-width="18"
+          stroke-linecap="round" transform="rotate(-90 150 150)" filter="url(#bloom)"
+          stroke-dasharray="879.65" stroke-dashoffset="879.65"/>
+  <circle id="arcHalo" class="arcL" cx="150" cy="150" r="140" fill="none" stroke="#ffc46b" stroke-width="10"
+          stroke-linecap="round" transform="rotate(-90 150 150)" filter="url(#halo)"
+          stroke-dasharray="879.65" stroke-dashoffset="879.65"/>
+  <circle id="arc" class="arcL" cx="150" cy="150" r="140" fill="none" stroke="#ffb547" stroke-width="8"
+          stroke-linecap="round" transform="rotate(-90 150 150)"
+          stroke-dasharray="879.65" stroke-dashoffset="879.65"/>
+  <circle cx="150" cy="150" r="120" fill="url(#silver)" filter="url(#shadow)"/>
+  <circle cx="150" cy="150" r="120" fill="url(#sheen)"/>
+  <g id="knob"></g>
+  <circle cx="150" cy="150" r="77" fill="url(#silverRev)"/>
+  <circle cx="150" cy="150" r="72" fill="#121318"/>
+  <text id="pct" x="150" y="160" text-anchor="middle" font-size="40" fill="#e8e6e1">--</text>
+  <text x="150" y="186" text-anchor="middle" font-size="12" fill="#7d808a" letter-spacing="2">BRIGHTNESS</text>
+</svg>
+
+<button id="connect" class="pill">Connect to chandelier</button>
+
+<div class="presets needConn" id="presets">
+  <button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">Full</button>
+</div>
+
+<button id="disco" class="pill discoBtn needConn">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+       stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+  </svg>
+  <span>Party mode</span>
+</button>
+
+<div id="status">Not connected</div>
+
+<div id="sheetBg"></div>
+<div id="sheet">
+  <div class="sheetHead"><span>Settings</span><button class="iconBtn" id="close" aria-label="Close">&#x2715;</button></div>
+  <div class="row"><span>Haptics</span><input type="checkbox" id="hap" checked></div>
+  <div class="row"><span>Haptic strength</span><input type="range" id="hapStr" min="5" max="40" value="20"></div>
+  <div class="divider"></div>
+  <div class="row"><span>Mic sensitivity</span><input type="range" id="micSens" min="1" max="100" value="30"></div>
+  <div class="hint" id="sensHint"></div>
+  <div class="divider"></div>
+  <button class="pill wide" id="fadeBtn">Replay 3 s fade-in</button>
+  <button class="pill wide" id="discBtn">Disconnect</button>
+  <button class="pill wide danger" id="resetBtn">Restart chandelier</button>
+  <div id="confirm">
+    <button class="pill wide" id="resetNo">Cancel</button>
+    <button class="pill wide danger" id="resetYes">Yes, restart</button>
+  </div>
+</div>
+
+<label id="iosHap"><input type="checkbox" switch></label>
+
+<script>
+{
+const SVC   = '19b10000-e8f2-537e-4f6c-d104768a1214';
+const CMD   = '19b10001-e8f2-537e-4f6c-d104768a1214';
+const LEVEL = '19b10002-e8f2-537e-4f6c-d104768a1214';
+const MODE  = '19b10003-e8f2-537e-4f6c-d104768a1214';
+const SENS  = '19b10004-e8f2-537e-4f6c-d104768a1214';
+const PRESETS = [0, 418, 730, 1000];   // same as the sketch
+
+const MAX = 1000, STEP = 10, UPD = MAX / 360, C = 879.65;
+const $ = id => document.getElementById(id);
+
+let bright = 0, knobAng = 0, lastAng = null, dragging = false, lastTouch = -1e9, dirty = false;
+let mode = 0, hapt = true;
+let device = null, ch = {}, wantConnected = false, retry = 0;
+
+// ----- knob ridges + indicator -----
+const knob = $('knob'), NS = 'http://www.w3.org/2000/svg';
+for (let i = 0; i < 48; i++) {
+  const l = document.createElementNS(NS, 'line'), a = i * 7.5 * Math.PI / 180;
+  l.setAttribute('x1', 150 + 104 * Math.cos(a)); l.setAttribute('y1', 150 + 104 * Math.sin(a));
+  l.setAttribute('x2', 150 + 116 * Math.cos(a)); l.setAttribute('y2', 150 + 116 * Math.sin(a));
+  l.setAttribute('stroke', '#8b8f97'); l.setAttribute('stroke-width', '2.5');
+  knob.appendChild(l);
+}
+const dot = document.createElementNS(NS, 'circle');
+dot.setAttribute('cx', 150); dot.setAttribute('cy', 58); dot.setAttribute('r', 6); dot.setAttribute('fill', '#ffb547');
+knob.appendChild(dot);
+
+function render() {
+  const v = bright, f = v / MAX;
+  $('pct').textContent = connected() ? Math.round(v / 10) + '%' : '--';
+  document.querySelectorAll('.arcL').forEach(a => a.setAttribute('stroke-dashoffset', C * (1 - f)));
+  const col = mode === 1 ? '#ff4fd8' : '#ffb547';
+  $('arc').setAttribute('stroke', col); $('arcBloom').setAttribute('stroke', col); dot.setAttribute('fill', col);
+  $('arc').style.opacity = v > 0 ? 0.45 + 0.55 * f : 0;
+  $('arcHalo').style.opacity = v > 0 ? 0.15 + 0.85 * f : 0;
+  $('arcBloom').style.opacity = v > 0 ? f * f : 0;
+  knob.setAttribute('transform', `rotate(${knobAng} 150 150)`);
+  $('disco').classList.toggle('on', mode === 1);
+}
+
+// ----- haptics: Android = Vibration API, iPhone = switch-toggle trick -----
+const canVib = 'vibrate' in navigator;
+let tickMs = 20;
+try { tickMs = +localStorage.getItem('tickMs') || 20; hapt = localStorage.getItem('hapt') !== '0'; } catch (e) {}
+$('hapStr').value = tickMs; $('hap').checked = hapt;
+function buzz(strong) {
+  if (!hapt) return;
+  if (canVib) navigator.vibrate(strong ? [tickMs * 2, 40, tickMs * 2] : tickMs);
+  else $('iosHap').click();
+}
+$('hap').onchange = e => { hapt = e.target.checked; try { localStorage.setItem('hapt', hapt ? '1' : '0'); } catch (x) {} };
+$('hapStr').oninput = e => {
+  tickMs = +e.target.value;
+  try { localStorage.setItem('tickMs', tickMs); } catch (x) {}
+  buzz(false);
+};
+$('wheel').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+// ----- status line -----
+let connText = 'Not connected';
+function status(t) {
+  if (t) connText = t;
+  const m = mode === 1 ? 'Party mode - ' : mode === 2 ? 'Fading in - ' : '';
+  $('status').textContent = connected() ? m + connText : connText;
+}
+function connected() { return !!(device && device.gatt.connected && ch.level); }
+function setConnUi() {
+  document.body.classList.toggle('conn', connected());
+  render(); status();
+}
+
+// ----- Bluetooth -----
+// Web Bluetooth allows one operation at a time, so every write goes through this queue.
+let queue = Promise.resolve();
+function op(fn) { queue = queue.then(fn).catch(e => console.warn(e)); return queue; }
+function sendCmd(b) { if (connected()) op(() => ch.cmd.writeValueWithoutResponse(new Uint8Array([b]))); }
+function sendLevel(v) {
+  const dv = new DataView(new ArrayBuffer(2)); dv.setUint16(0, v, true);
+  return op(() => ch.level.writeValueWithoutResponse(dv));
+}
+
+function onLevel(e) {
+  const v = e.target.value.getUint16(0, true);
+  const busy = dragging || performance.now() - lastTouch < 500;
+  if (busy && mode !== 1) return;   // don't fight your finger with old values
+  bright = v; knobAng = bright / UPD; render();
+}
+function onMode(e) { mode = e.target.value.getUint8(0); render(); status(); }
+
+async function setup(dev) {
+  device = dev;
+  if (!device._hooked) {
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+    device._hooked = true;
+  }
+  document.body.classList.add('busy'); status('Connecting...');
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(SVC);
+  ch.cmd = await svc.getCharacteristic(CMD);
+  ch.level = await svc.getCharacteristic(LEVEL);
+  ch.mode = await svc.getCharacteristic(MODE);
+  ch.sens = await svc.getCharacteristic(SENS);
+  bright = (await ch.level.readValue()).getUint16(0, true);
+  mode = (await ch.mode.readValue()).getUint8(0);
+  $('micSens').value = (await ch.sens.readValue()).getUint8(0);
+  ch.level.addEventListener('characteristicvaluechanged', onLevel);
+  ch.mode.addEventListener('characteristicvaluechanged', onMode);
+  await ch.level.startNotifications();
+  await ch.mode.startNotifications();
+  knobAng = bright / UPD; retry = 0; wantConnected = true;
+  document.body.classList.remove('busy');
+  status('Connected'); setConnUi(); buzz(false);
+}
+
+async function connectNew() {
+  if (!navigator.bluetooth) {
+    status('This browser has no Web Bluetooth. Use Chrome on Android or a computer (on iPhone: the Bluefy app).');
+    return;
+  }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }, { name: 'ChandelierCtrl' }], optionalServices: [SVC] });
+    await setup(dev);
+  } catch (e) {
+    document.body.classList.remove('busy');
+    status(e.name === 'NotFoundError' ? 'No chandelier picked' : 'Could not connect: ' + e.message);
+  }
+}
+
+function onDisconnect() {
+  ch = {}; setConnUi();
+  if (!wantConnected) { status('Disconnected'); return; }
+  const wait = Math.min(1000 * 2 ** retry, 15000); retry++;
+  status('Lost connection, retrying...');
+  setTimeout(() => { if (wantConnected && device && !device.gatt.connected) setup(device).catch(onDisconnect); }, wait);
+}
+
+// Reconnect on load to a chandelier this browser was allowed before (where supported)
+async function autoConnect() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+  try {
+    const devs = await navigator.bluetooth.getDevices();
+    const dev = devs.find(d => d.name === 'ChandelierCtrl') || devs[0];
+    if (dev) { wantConnected = true; await setup(dev); }
+  } catch (e) { document.body.classList.remove('busy'); status('Tap Connect to find the chandelier'); }
+}
+
+// Sends the dial value at most 25 times a second, newest value only
+setInterval(() => { if (dirty && connected()) { dirty = false; sendLevel(Math.round(bright)); } }, 40);
+
+// ----- wheel input -----
+const wheel = $('wheel');
+function ang(e) {
+  const r = wheel.getBoundingClientRect();
+  return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+}
+function radius(e) {
+  const r = wheel.getBoundingClientRect();
+  return Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) / (r.width / 2);
+}
+function turn(deg) {
+  if (!connected()) return;
+  if (mode !== 0) mode = 0;                 // turning the dial ends party mode / the fade
+  const old = bright;
+  const v = Math.min(MAX, Math.max(0, old + deg * UPD));
+  if (v === old) return;
+  bright = v;
+  knobAng += (v - old) / UPD;
+  if (v === 0 || v === MAX) buzz(true);
+  else if (Math.floor(old / STEP) !== Math.floor(v / STEP)) buzz(false);
+  lastTouch = performance.now();
+  dirty = true;
+  render(); status();
+}
+let activeId = null;
+wheel.addEventListener('pointerdown', e => {
+  if (dragging) return;
+  activeId = e.pointerId;
+  wheel.setPointerCapture(e.pointerId);
+  dragging = true; lastAng = ang(e);
+});
+wheel.addEventListener('pointermove', e => {
+  if (!dragging || e.pointerId !== activeId) return;
+  if (e.pointerType === 'mouse' && e.buttons === 0) { end(); return; }
+  const a = ang(e);
+  if (radius(e) < 0.35) { lastAng = a; return; }
+  let d = a - lastAng;
+  if (d > 180) d -= 360; if (d < -180) d += 360;
+  lastAng = a;
+  if (Math.abs(d) > 60) return;
+  turn(d);
+});
+function end() {
+  if (!dragging) return;
+  dragging = false; activeId = null; lastAng = null;
+  lastTouch = performance.now();
+}
+wheel.addEventListener('pointerup', end);
+wheel.addEventListener('pointercancel', end);
+wheel.addEventListener('lostpointercapture', end);
+window.addEventListener('pointerup', end);
+window.addEventListener('blur', end);
+document.addEventListener('visibilitychange', end);
+wheel.addEventListener('wheel', e => { e.preventDefault(); turn(-e.deltaY * 0.15); }, { passive: false });
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowRight') turn(3.6);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') turn(-3.6);
+});
+
+// ----- buttons -----
+$('connect').onclick = connectNew;
+$('presets').onclick = e => {
+  const b = e.target.closest('button'); if (!b || !connected()) return;
+  const i = +b.dataset.v;
+  bright = PRESETS[i]; knobAng = bright / UPD; mode = 0;
+  lastTouch = performance.now(); dirty = false;
+  sendCmd(i); buzz(false); render(); status();
+};
+$('disco').onclick = () => { buzz(false); sendCmd(mode === 1 ? 6 : 5); };
+let sensT;
+$('micSens').oninput = e => {
+  clearTimeout(sensT);
+  sensT = setTimeout(() => { if (connected()) op(() => ch.sens.writeValue(new Uint8Array([+e.target.value]))); }, 80);
+};
+$('sensHint').textContent = 'Turn it up if party mode barely reacts, down if the light stays near full.';
+$('fadeBtn').onclick = () => { sendCmd(4); buzz(false); document.body.classList.remove('open'); };
+$('discBtn').onclick = () => { wantConnected = false; if (device && device.gatt.connected) device.gatt.disconnect(); document.body.classList.remove('open'); };
+$('resetBtn').onclick = () => { $('confirm').classList.add('show'); $('resetBtn').style.display = 'none'; };
+const hideConfirm = () => { $('confirm').classList.remove('show'); $('resetBtn').style.display = ''; };
+$('resetNo').onclick = hideConfirm;
+$('resetYes').onclick = () => {
+  // The sketch only reboots after two 11s within 3 s
+  sendCmd(11); setTimeout(() => sendCmd(11), 300);
+  hideConfirm(); document.body.classList.remove('open');
+  status('Restarting... reconnecting when it is back');
+};
+
+// ----- settings sheet -----
+$('gear').onclick = () => document.body.classList.add('open');
+$('close').onclick = $('sheetBg').onclick = () => { document.body.classList.remove('open'); hideConfirm(); };
+
+if (!window.isSecureContext) status('Open this page over https:// (or as a local file in desktop Chrome) so Bluetooth works.');
+else if (!navigator.bluetooth) status('This browser has no Web Bluetooth. Use Chrome on Android or a computer (on iPhone: the Bluefy app).');
+render();
+autoConnect();
+}
+</script>
+</body></html>
