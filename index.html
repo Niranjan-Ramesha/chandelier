@@ -49,6 +49,14 @@ body.open #sheet{transform:none}
 .hint:empty{display:none}
 .divider{width:100%;max-width:360px;height:1px;background:#2a2d35}
 .wide{width:100%;max-width:360px;justify-content:center;background:#0e0f12}
+#soundPresets{flex-wrap:wrap;display:none}
+body.party.conn #soundPresets{display:flex}
+#soundPresets button{flex:1 1 30%}
+#soundPresets button.on{background:#ff4fd8;color:#1a1205}
+.slRow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;width:100%;max-width:360px;font-size:15px}
+.slRow output{color:#9a9da6;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.slRow input{grid-column:1/-1;width:100%;accent-color:#ff4fd8}
+.slRow small{grid-column:1/-1;color:#7d808a;font-size:12px;margin-top:-2px}
 .danger{color:#ff7a7a}
 #confirm{display:none;width:100%;max-width:360px;gap:8px}
 #confirm.show{display:flex}
@@ -122,6 +130,8 @@ body.open #sheet{transform:none}
   <span>Party mode</span>
 </button>
 
+<div class="presets" id="soundPresets"></div>
+
 <div id="status">Not connected</div>
 
 <div id="sheetBg"></div>
@@ -130,8 +140,11 @@ body.open #sheet{transform:none}
   <div class="row"><span>Haptics</span><input type="checkbox" id="hap" checked></div>
   <div class="row"><span>Haptic strength</span><input type="range" id="hapStr" min="5" max="40" value="20"></div>
   <div class="divider"></div>
-  <div class="row"><span>Mic sensitivity</span><input type="range" id="micSens" min="1" max="100" value="30"></div>
-  <div class="hint" id="sensHint"></div>
+  <div class="label">Party mode sound</div>
+  <div class="row"><span id="soundName">Preset: Full range</span><button class="pill" id="soundReset" style="padding:8px 16px;font-size:13px">Reset</button></div>
+  <div id="soundRows" style="display:contents"></div>
+  <div class="row"><span>Beat flash<br><small style="color:#7d808a;font-size:12px">Flash on each hit instead of following the volume</small></span><input type="checkbox" id="beat"></div>
+  <div class="hint" id="soundHint"></div>
   <div class="divider"></div>
   <button class="pill wide" id="fadeBtn">Replay 3 s fade-in</button>
   <button class="pill wide" id="discBtn">Disconnect</button>
@@ -150,7 +163,29 @@ const SVC   = '19b10000-e8f2-537e-4f6c-d104768a1214';
 const CMD   = '19b10001-e8f2-537e-4f6c-d104768a1214';
 const LEVEL = '19b10002-e8f2-537e-4f6c-d104768a1214';
 const MODE  = '19b10003-e8f2-537e-4f6c-d104768a1214';
-const SENS  = '19b10004-e8f2-537e-4f6c-d104768a1214';
+const SOUND = '19b10005-e8f2-537e-4f6c-d104768a1214';
+
+// ----- party mode sound settings -----
+const DEF = { low: 40, high: 7500, sens: 50, thr: 5, att: 10, rel: 150, beat: 0 };
+const SOUND_PRESETS = [
+  { name: 'Bass',       low: 40,   high: 150,  sens: 70, thr: 5, att: 5,  rel: 180, beat: 0 },
+  { name: 'Beat flash', low: 40,   high: 150,  sens: 60, thr: 5, att: 1,  rel: 250, beat: 1 },
+  { name: 'Snare',      low: 1000, high: 4000, sens: 60, thr: 5, att: 5,  rel: 120, beat: 0 },
+  { name: 'Vocals',     low: 300,  high: 3000, sens: 55, thr: 5, att: 60, rel: 400, beat: 0 },
+  { name: 'Hi-hats',    low: 5000, high: 7500, sens: 75, thr: 3, att: 2,  rel: 80,  beat: 0 },
+  { name: 'Full range', ...DEF },
+];
+const SLIDERS = [
+  { k: 'low',  label: 'Low cutoff',  min: 20,  max: 4000, log: true, fmt: hz, tip: 'Sounds below this are ignored' },
+  { k: 'high', label: 'High cutoff', min: 100, max: 7500, log: true, fmt: hz, tip: 'Sounds above this are ignored' },
+  { k: 'sens', label: 'Sensitivity', min: 1,   max: 100,  fmt: v => v },
+  { k: 'thr',  label: 'Threshold',   min: 0,   max: 100,  fmt: v => v, tip: 'Anything quieter than this stays dark' },
+  { k: 'att',  label: 'Attack',      min: 1,   max: 500,  log: true, fmt: v => v + ' ms', tip: 'How fast it lights up' },
+  { k: 'rel',  label: 'Release',     min: 10,  max: 2000, log: true, fmt: v => v + ' ms', tip: 'How fast it fades back down' },
+];
+function hz(v) { return v >= 1000 ? (v / 1000).toFixed(1) + ' kHz' : v + ' Hz'; }
+let sound = { ...DEF };
+try { Object.assign(sound, JSON.parse(localStorage.getItem('soundCfg')) || {}); } catch (e) {}
 const PRESETS = [0, 418, 730, 1000];   // same as the sketch
 
 const MAX = 1000, STEP = 10, UPD = MAX / 360, C = 879.65;
@@ -184,6 +219,7 @@ function render() {
   $('arcBloom').style.opacity = v > 0 ? f * f : 0;
   knob.setAttribute('transform', `rotate(${knobAng} 150 150)`);
   $('disco').classList.toggle('on', mode === 1);
+  document.body.classList.toggle('party', mode === 1);
   // Power button shows what a tap will do: "Off" while the light is on, "On" while it is off
   const on = isOn();
   $('power').classList.toggle('off', !on);
@@ -254,10 +290,12 @@ async function setup(dev) {
   ch.cmd = await svc.getCharacteristic(CMD);
   ch.level = await svc.getCharacteristic(LEVEL);
   ch.mode = await svc.getCharacteristic(MODE);
-  ch.sens = await svc.getCharacteristic(SENS);
+  try { ch.sound = await svc.getCharacteristic(SOUND); } catch (e) { ch.sound = null; }
   bright = (await ch.level.readValue()).getUint16(0, true);
   mode = (await ch.mode.readValue()).getUint8(0);
-  $('micSens').value = (await ch.sens.readValue()).getUint8(0);
+  // The board forgets sound settings when it restarts, so the page sends its saved ones
+  if (ch.sound) await ch.sound.writeValue(packSound());
+  $('soundHint').textContent = ch.sound ? '' : 'The chandelier is running an older sketch. Upload the new one to use these settings.';
   ch.level.addEventListener('characteristicvaluechanged', onLevel);
   ch.mode.addEventListener('characteristicvaluechanged', onMode);
   await ch.level.startNotifications();
@@ -378,12 +416,56 @@ $('presets').onclick = e => {
   sendCmd(i); buzz(false); render(); status();
 };
 $('disco').onclick = () => { buzz(false); sendCmd(mode === 1 ? 6 : 5); };
-let sensT;
-$('micSens').oninput = e => {
-  clearTimeout(sensT);
-  sensT = setTimeout(() => { if (connected()) op(() => ch.sens.writeValue(new Uint8Array([+e.target.value]))); }, 80);
+// ----- sound settings UI -----
+function packSound() {
+  const dv = new DataView(new ArrayBuffer(12));
+  dv.setUint16(0, sound.low, true); dv.setUint16(2, sound.high, true);
+  dv.setUint8(4, sound.sens); dv.setUint8(5, sound.thr);
+  dv.setUint16(6, sound.att, true); dv.setUint16(8, sound.rel, true);
+  dv.setUint8(10, sound.beat ? 1 : 0); dv.setUint8(11, 0);
+  return dv;
+}
+let soundT;
+function sendSound() {
+  try { localStorage.setItem('soundCfg', JSON.stringify(sound)); } catch (e) {}
+  clearTimeout(soundT);
+  soundT = setTimeout(() => { if (connected() && ch.sound) op(() => ch.sound.writeValue(packSound())); }, 100);
+}
+const toPos = (d, v) => d.log ? Math.round(1000 * Math.log(v / d.min) / Math.log(d.max / d.min)) : v;
+const fromPos = (d, p) => d.log ? Math.round(d.min * (d.max / d.min) ** (p / 1000)) : p;
+$('soundRows').innerHTML = SLIDERS.map(d => `
+  <label class="slRow"><span>${d.label}</span><output id="o_${d.k}"></output>
+  <input type="range" id="s_${d.k}" min="${d.log ? 0 : d.min}" max="${d.log ? 1000 : d.max}">
+  ${d.tip ? `<small>${d.tip}</small>` : ''}</label>`).join('');
+$('soundPresets').innerHTML = SOUND_PRESETS.map((p, i) => `<button data-i="${i}">${p.name}</button>`).join('');
+function renderSound() {
+  SLIDERS.forEach(d => {
+    if (document.activeElement !== $('s_' + d.k)) $('s_' + d.k).value = toPos(d, sound[d.k]);
+    $('o_' + d.k).textContent = d.fmt(sound[d.k]);
+  });
+  $('beat').checked = !!sound.beat;
+  $('s_att').disabled = !!sound.beat;          // beat flash always hits instantly
+  const hit = SOUND_PRESETS.findIndex(p => Object.keys(DEF).every(k => p[k] == sound[k]));
+  document.querySelectorAll('#soundPresets button').forEach((b, i) => b.classList.toggle('on', i === hit));
+  $('soundName').textContent = 'Preset: ' + (hit >= 0 ? SOUND_PRESETS[hit].name : 'Custom');
+}
+SLIDERS.forEach(d => {
+  $('s_' + d.k).oninput = e => {
+    sound[d.k] = fromPos(d, +e.target.value);
+    // keep the band open: the high cutoff stays at least 25 % above the low one
+    if (d.k === 'low' && sound.high < sound.low * 1.25) sound.high = Math.min(7500, Math.round(sound.low * 1.25));
+    if (d.k === 'high' && sound.low > sound.high / 1.25) sound.low = Math.max(20, Math.round(sound.high / 1.25));
+    renderSound(); sendSound();
+  };
+});
+$('beat').onchange = e => { sound.beat = e.target.checked ? 1 : 0; renderSound(); sendSound(); buzz(false); };
+$('soundPresets').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const { name, ...vals } = SOUND_PRESETS[+b.dataset.i];
+  sound = { ...vals }; renderSound(); sendSound(); buzz(false);
 };
-$('sensHint').textContent = 'Turn it up if party mode barely reacts, down if the light stays near full.';
+$('soundReset').onclick = () => { sound = { ...DEF }; renderSound(); sendSound(); buzz(false); };
+renderSound();
 $('fadeBtn').onclick = () => { sendCmd(4); buzz(false); document.body.classList.remove('open'); };
 $('discBtn').onclick = () => { wantConnected = false; if (device && device.gatt.connected) device.gatt.disconnect(); document.body.classList.remove('open'); };
 $('resetBtn').onclick = () => { $('confirm').classList.add('show'); $('resetBtn').style.display = 'none'; };
