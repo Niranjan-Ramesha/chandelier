@@ -34,6 +34,8 @@ body:not(.conn) .needConn{display:none}
 .presets{display:flex;gap:8px;width:100%;max-width:360px}
 .presets button{flex:1;border:0;background:#17191e;color:#9a9da6;font:inherit;font-size:14px;padding:12px 0;border-radius:12px;cursor:pointer}
 .presets button:active{background:#2a2d35;color:#e8e6e1}
+#power{display:flex;align-items:center;justify-content:center;gap:6px;color:#e8e6e1;background:#2a2d35}
+#power.off{color:#1a1205;background:#ffb547}
 /* settings bottom sheet */
 #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .2s}
 #sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:420px;background:#17191e;
@@ -105,7 +107,11 @@ body.open #sheet{transform:none}
 <button id="connect" class="pill">Connect to chandelier</button>
 
 <div class="presets needConn" id="presets">
-  <button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">Full</button>
+  <button id="power" aria-label="Turn off">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+      <path d="M12 3v9"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/>
+    </svg><span id="powerTxt">Off</span>
+  </button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">Full</button>
 </div>
 
 <button id="disco" class="pill discoBtn needConn">
@@ -178,7 +184,14 @@ function render() {
   $('arcBloom').style.opacity = v > 0 ? f * f : 0;
   knob.setAttribute('transform', `rotate(${knobAng} 150 150)`);
   $('disco').classList.toggle('on', mode === 1);
+  // Power button shows what a tap will do: "Off" while the light is on, "On" while it is off
+  const on = isOn();
+  $('power').classList.toggle('off', !on);
+  $('powerTxt').textContent = on ? 'Off' : 'On';
+  $('power').setAttribute('aria-label', on ? 'Turn off' : 'Turn on');
 }
+// On = lit or fading in. A fade-out counts as off already, so a second tap turns it back on.
+function isOn() { return mode === 2 ? true : mode === 3 ? false : bright > 0; }
 
 // ----- haptics: Android = Vibration API, iPhone = switch-toggle trick -----
 const canVib = 'vibrate' in navigator;
@@ -202,7 +215,7 @@ $('wheel').addEventListener('touchmove', e => e.preventDefault(), { passive: fal
 let connText = 'Not connected';
 function status(t) {
   if (t) connText = t;
-  const m = mode === 1 ? 'Party mode - ' : mode === 2 ? 'Fading in - ' : '';
+  const m = mode === 1 ? 'Party mode - ' : mode === 2 ? 'Fading in - ' : mode === 3 ? 'Fading out - ' : '';
   $('status').textContent = connected() ? m + connText : connText;
 }
 function connected() { return !!(device && device.gatt.connected && ch.level); }
@@ -352,6 +365,13 @@ document.addEventListener('keydown', e => {
 $('connect').onclick = connectNew;
 $('presets').onclick = e => {
   const b = e.target.closest('button'); if (!b || !connected()) return;
+  if (b.id === 'power') {
+    // 7 = fade to off, 8 = fade to full (3 s on the chandelier)
+    const turnOn = !isOn();
+    mode = turnOn ? 2 : 3; dirty = false;
+    sendCmd(turnOn ? 8 : 7); buzz(true); render(); status();
+    return;
+  }
   const i = +b.dataset.v;
   bright = PRESETS[i]; knobAng = bright / UPD; mode = 0;
   lastTouch = performance.now(); dirty = false;
